@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LUMIQ — Smart Image Enhancer</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --surface2: #1e1e1e;
+    --border: #2a2a2a;
+    --accent: #d4a853;
+    --accent2: #e8c87a;
+    --text: #f0ece4;
+    --muted: #6b6860;
+    --success: #5aad7f;
+    --dark-accent: #6b8cba;
+    --radius: 4px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 1000; opacity: 0.5;
+  }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 48px;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0;
+    background: rgba(10,10,10,0.95);
+    backdrop-filter: blur(12px); z-index: 100;
+  }
+  .logo { font-family: 'Playfair Display', serif; font-size: 22px; letter-spacing: 4px; color: var(--accent); text-transform: uppercase; }
+  .logo span { font-style: italic; color: var(--text); }
+  .tagline { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-top: 3px; }
+  .header-right { display: flex; align-items: center; gap: 14px; }
+  .backend-badge {
+    display: flex; align-items: center; gap: 6px;
+    font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 1px;
+    color: var(--success); border: 1px solid rgba(90,173,127,0.3);
+    padding: 5px 12px; border-radius: 20px; text-transform: uppercase;
+  }
+  .backend-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .header-badge { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 1px; color: var(--accent); border: 1px solid var(--accent); padding: 5px 12px; border-radius: 20px; text-transform: uppercase; }
+
+  main { display: grid; grid-template-columns: 1fr 320px; min-height: calc(100vh - 73px); }
+  .canvas-area { padding: 40px 48px; border-right: 1px solid var(--border); }
+  .area-title { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; margin-bottom: 24px; }
+
+  .drop-zone {
+    border: 1px dashed var(--border); border-radius: 8px; padding: 64px 40px;
+    text-align: center; cursor: pointer; transition: all 0.3s ease;
+    background: var(--surface); position: relative; overflow: hidden;
+  }
+  .drop-zone::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(212,168,83,0.04) 0%, transparent 70%); pointer-events: none; }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: rgba(212,168,83,0.04); }
+  .drop-zone input { display: none; }
+  .drop-icon { width: 56px; height: 56px; margin: 0 auto 20px; border: 1px solid var(--border); border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--surface2); }
+  .drop-zone h3 { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 400; margin-bottom: 8px; }
+  .drop-zone p { font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 24px; border-radius: var(--radius); font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; transition: all 0.2s; border: none; }
+  .btn-primary { background: var(--accent); color: #0a0a0a; font-weight: 500; }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-ghost { background: transparent; color: var(--muted); border: none; font-size: 10px; padding: 6px 12px; cursor: pointer; font-family: 'DM Mono', monospace; letter-spacing: 1px; text-transform: uppercase; transition: color 0.2s; }
+  .btn-ghost:hover { color: var(--text); }
+
+  .viewer { display: none; }
+  .viewer.active { display: block; }
+  .viewer-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .file-name { font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 400; }
+
+  .comparison-wrap {
+    position: relative; border-radius: 8px; overflow: hidden;
+    background: #000; user-select: none; cursor: col-resize;
+  }
+  #beforeImg { display: block; width: 100%; max-height: 480px; object-fit: contain; }
+  .after-layer {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    clip-path: inset(0 50% 0 0); transition: none;
+  }
+  #afterImg { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+  .divider-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); left: 50%; transform: translateX(-50%); pointer-events: none; z-index: 10; }
+  .divider-handle {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--accent); display: flex; align-items: center; justify-content: center;
+    z-index: 11; box-shadow: 0 0 0 3px rgba(212,168,83,0.3); cursor: col-resize;
+  }
+  .label-before, .label-after {
+    position: absolute; top: 16px;
+    font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+    padding: 4px 10px; border-radius: 20px; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); z-index: 9; pointer-events: none;
+  }
+  .label-before { left: 16px; color: var(--muted); border: 1px solid var(--border); }
+  .label-after  { right: 16px; color: var(--accent); border: 1px solid rgba(212,168,83,0.3); }
+
+  .processing-overlay {
+    position: absolute; inset: 0; background: rgba(10,10,10,0.82);
+    display: none; align-items: center; justify-content: center; flex-direction: column;
+    gap: 16px; border-radius: 8px; z-index: 20; backdrop-filter: blur(6px);
+  }
+  .processing-overlay.active { display: flex; }
+  .spinner { width: 40px; height: 40px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .processing-text { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 2px; color: var(--accent); text-transform: uppercase; }
+
+  .stats-bar { display: flex; gap: 0; margin-top: 20px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .stat { flex: 1; padding: 12px 16px; border-right: 1px solid var(--border); text-align: center; }
+  .stat:last-child { border-right: none; }
+  .stat-val { font-family: 'Playfair Display', serif; font-size: 20px; color: var(--accent); display: block; }
+  .stat-label { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; margin-top: 2px; display: block; }
+
+  /* Batch */
+  .batch-section { margin-top: 32px; }
+  .batch-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .batch-item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)} }
+  .batch-thumb { width: 40px; height: 40px; border-radius: 4px; object-fit: cover; flex-shrink: 0; background: var(--surface2); }
+  .batch-info { flex: 1; min-width: 0; }
+  .batch-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+  .progress-bar { height: 2px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.4s ease; }
+  .batch-status { font-family: 'DM Mono', monospace; font-size: 9px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+  .batch-status.done { color: var(--success); }
+
+  /* Sidebar */
+  .sidebar { padding: 40px 28px; background: var(--surface); }
+  .sidebar-section { margin-bottom: 36px; }
+  .sidebar-title { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+
+  .presets-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .preset-btn {
+    padding: 10px 8px; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    text-align: center; cursor: pointer; transition: all 0.2s;
+    font-size: 11px; color: var(--muted); font-family: 'DM Sans', sans-serif;
+  }
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(212,168,83,0.05); }
+  .preset-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(212,168,83,0.08); }
+  .preset-btn.dark-preset:hover, .preset-btn.dark-preset.active { border-color: var(--dark-accent); color: var(--dark-accent); background: rgba(107,140,186,0.08); }
+  .preset-icon { display: block; font-size: 16px; margin-bottom: 4px; }
+
+  .slider-group { margin-bottom: 18px; }
+  .slider-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .slider-label { font-size: 12px; color: var(--text); letter-spacing: 0.3px; }
+  .slider-val { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--accent); }
+  input[type=range] { -webkit-appearance: none; width: 100%; height: 2px; background: var(--border); outline: none; border-radius: 2px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); cursor: pointer; box-shadow: 0 0 0 3px rgba(212,168,83,0.2); transition: box-shadow 0.2s; }
+  input[type=range]::-webkit-slider-thumb:hover { box-shadow: 0 0 0 5px rgba(212,168,83,0.3); }
+
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .toggle-label { font-size: 12px; color: var(--text); }
+  .toggle { position: relative; width: 36px; height: 20px; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 20px; cursor: pointer; transition: 0.2s; }
+  .toggle-slider::before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; bottom: 3px; background: var(--muted); border-radius: 50%; transition: 0.2s; }
+  input:checked + .toggle-slider { background: rgba(212,168,83,0.2); }
+  input:checked + .toggle-slider::before { transform: translateX(16px); background: var(--accent); }
+
+  .enhance-btn {
+    width: 100%; padding: 16px; background: var(--accent); color: #0a0a0a;
+    border: none; border-radius: var(--radius); font-family: 'DM Mono', monospace;
+    font-size: 12px; letter-spacing: 2px; text-transform: uppercase; font-weight: 500;
+    cursor: pointer; transition: all 0.2s; margin-top: 8px; position: relative; overflow: hidden;
+  }
+  .enhance-btn::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent); transform: translateX(-100%); transition: transform 0.5s; }
+  .enhance-btn:hover { background: var(--accent2); }
+  .enhance-btn:hover::before { transform: translateX(100%); }
+  .enhance-btn:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+
+  .download-btn {
+    width: 100%; padding: 12px; background: transparent; color: var(--text);
+    border: 1px solid var(--border); border-radius: var(--radius); font-family: 'DM Mono', monospace;
+    font-size: 11px; letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+    transition: all 0.2s; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .download-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .download-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* Dark mood preview chip */
+  .dark-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 1px;
+    color: var(--dark-accent); border: 1px solid rgba(107,140,186,0.25);
+    padding: 3px 8px; border-radius: 12px; text-transform: uppercase;
+    margin-left: 8px; vertical-align: middle; opacity: 0; transition: opacity 0.3s;
+  }
+  .dark-chip.visible { opacity: 1; }
+
+  .error-toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: #8b2020; color: #fff; padding: 10px 20px; border-radius: 6px;
+    font-family: 'DM Mono', monospace; font-size: 11px; z-index: 999;
+    opacity: 0; transition: opacity 0.3s; pointer-events: none;
+  }
+  .error-toast.show { opacity: 1; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    header { padding: 16px 24px; }
+    .canvas-area { padding: 24px; }
+    .sidebar { padding: 24px; border-top: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">Lum<span>iq</span></div>
+    <div class="tagline">Smart Image Enhancement · Python / Pillow</div>
+  </div>
+  <div class="header-right">
+    <div class="backend-badge"><span class="dot"></span>Python Backend</div>
+    <div class="header-badge">v2.0</div>
+  </div>
+</header>
+
+<main>
+  <div class="canvas-area">
+    <div class="area-title">Workspace</div>
+
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept="image/*" multiple>
+      <div class="drop-icon">
+        <svg width="24" height="24" fill="none" stroke="#6b6860" stroke-width="1.5" viewBox="0 0 24 24">
+          <path d="M4 16l4-4 4 4 4-8 4 8"/><rect x="3" y="3" width="18" height="18" rx="2"/>
+        </svg>
+      </div>
+      <h3>Drop your images here</h3>
+      <p>Supports JPG, PNG, WEBP — real Pillow enhancement on the Python backend</p>
+      <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Select Images
+      </button>
+    </div>
+
+    <div class="viewer" id="viewer">
+      <div class="viewer-header">
+        <div>
+          <span class="file-name" id="currentFileName">image.jpg</span>
+          <span class="dark-chip" id="darkChip">🌑 Dark Mood Active</span>
+        </div>
+        <button class="btn-ghost" onclick="resetToUpload()">← New Upload</button>
+      </div>
+
+      <div class="comparison-wrap" id="compWrap">
+        <img id="beforeImg" src="" alt="Original">
+        <div class="after-layer" id="afterLayer">
+          <img id="afterImg" src="" alt="Enhanced">
+        </div>
+        <div class="divider-line" id="divLine"></div>
+        <div class="divider-handle" id="divHandle">
+          <svg width="16" height="16" fill="none" stroke="#0a0a0a" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3"/></svg>
+        </div>
+        <div class="label-before">Original</div>
+        <div class="label-after" id="labelAfter">Enhanced</div>
+        <div class="processing-overlay" id="processingOverlay">
+          <div class="spinner"></div>
+          <div class="processing-text" id="processingText">Processing via Python…</div>
+        </div>
+      </div>
+
+      <div class="stats-bar" id="statsBar" style="display:none">
+        <div class="stat"><span class="stat-val" id="statClarity">—</span><span class="stat-label">Clarity</span></div>
+        <div class="stat"><span class="stat-val" id="statColor">—</span><span class="stat-label">Color</span></div>
+        <div class="stat"><span class="stat-val" id="statExposure">—</span><span class="stat-label">Exposure</span></div>
+        <div class="stat"><span class="stat-val" id="statMode">—</span><span class="stat-label">Mode</span></div>
+      </div>
+
+      <div class="batch-section" id="batchSection" style="display:none">
+        <div class="area-title">Batch Queue</div>
+        <div class="batch-list" id="batchList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-title">Presets</div>
+      <div class="presets-grid">
+        <div class="preset-btn active" data-preset="natural" onclick="selectPreset(this,'natural')"><span class="preset-icon">🌿</span>Natural</div>
+        <div class="preset-btn" data-preset="vivid"   onclick="selectPreset(this,'vivid')"><span class="preset-icon">✨</span>Vivid</div>
+        <div class="preset-btn" data-preset="film"    onclick="selectPreset(this,'film')"><span class="preset-icon">🎞</span>Film</div>
+        <div class="preset-btn" data-preset="crisp"   onclick="selectPreset(this,'crisp')"><span class="preset-icon">💎</span>Crisp</div>
+        <div class="preset-btn dark-preset" data-preset="dark" onclick="selectPreset(this,'dark')" style="grid-column:span 2; background:rgba(107,140,186,0.06); border-color:#3a4a5a;">
+          <span class="preset-icon">🌑</span>Dark Mood — sky, clouds & highlights deepened
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Fine-tune</div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-label">Brightness</span><span class="slider-val" id="brightVal">1.08</span></div>
+        <input type="range" min="70" max="140" value="108" id="sl-brightness" oninput="syncSlider(this,'brightVal', 0.01, 'brightness')">
+      </div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-label">Contrast</span><span class="slider-val" id="contrastVal">1.10</span></div>
+        <input type="range" min="70" max="160" value="110" id="sl-contrast" oninput="syncSlider(this,'contrastVal', 0.01, 'contrast')">
+      </div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-label">Saturation</span><span class="slider-val" id="satVal">1.15</span></div>
+        <input type="range" min="50" max="200" value="115" id="sl-saturation" oninput="syncSlider(this,'satVal', 0.01, 'saturation')">
+      </div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-label">Sharpness</span><span class="slider-val" id="sharpVal">1.20</span></div>
+        <input type="range" min="80" max="200" value="120" id="sl-sharpness" oninput="syncSlider(this,'sharpVal', 0.01, 'sharpness')">
+      </div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-label">Shadow Lift</span><span class="slider-val" id="shadowVal">0.08</span></div>
+        <input type="range" min="0" max="30" value="8" id="sl-shadow" oninput="syncSlider(this,'shadowVal', 0.01, 'shadow')">
+      </div>
+      <div class="slider-group">
+        <div class="slider-header"><span class="slider-label">Clarity</span><span class="slider-val" id="clarityVal">0.10</span></div>
+        <input type="range" min="0" max="40" value="10" id="sl-clarity" oninput="syncSlider(this,'clarityVal', 0.01, 'clarity')">
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-title">Actions</div>
+      <button class="enhance-btn" id="enhanceBtn" onclick="enhanceImage()" disabled>Enhance Image</button>
+      <button class="download-btn" id="downloadBtn" onclick="downloadImage()" disabled>
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Download Enhanced
+      </button>
+    </div>
+  </div>
+</main>
+
+<div class="error-toast" id="errorToast">Server not reachable — run app.py first</div>
+
+<script>
+let originalDataURL = null;
+let enhancedDataURL = null;
+let currentFileName = 'image.jpg';
+let batchFiles = [];
+let batchResults = [];
+let dividerPos = 50;
+let isDragging = false;
+let currentPreset = 'natural';
+let customSettings = {};
+
+const PRESET_SLIDERS = {
+  natural: { brightness: 1.08, contrast: 1.10, saturation: 1.15, sharpness: 1.20, shadow: 0.08, clarity: 0.10 },
+  vivid:   { brightness: 1.10, contrast: 1.20, saturation: 1.50, sharpness: 1.30, shadow: 0.05, clarity: 0.15 },
+  film:    { brightness: 0.96, contrast: 1.25, saturation: 0.85, sharpness: 1.10, shadow: 0.15, clarity: 0.08 },
+  crisp:   { brightness: 1.05, contrast: 1.15, saturation: 1.20, sharpness: 1.60, shadow: 0.03, clarity: 0.20 },
+  dark:    { brightness: 0.82, contrast: 1.30, saturation: 1.10, sharpness: 1.20, shadow: 0.00, clarity: 0.12 },
+};
+
+// Drop zone
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+function handleFiles(files) {
+  const imgs = Array.from(files).filter(f => f.type.startsWith('image/'));
+  if (!imgs.length) return;
+  batchFiles = imgs;
+  loadFile(imgs[0]);
+  document.getElementById('enhanceBtn').disabled = false;
+  document.getElementById('downloadBtn').disabled = true;
+  enhancedDataURL = null;
+  if (imgs.length > 1) setupBatch();
+}
+
+function loadFile(file) {
+  currentFileName = file.name;
+  document.getElementById('currentFileName').textContent = file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    originalDataURL = e.target.result;
+    document.getElementById('beforeImg').src = originalDataURL;
+    document.getElementById('afterImg').src = originalDataURL;
+    showViewer();
+    updateDivider(50);
+  };
+  reader.readAsDataURL(file);
+}
+
+function showViewer() {
+  document.getElementById('dropZone').style.display = 'none';
+  document.getElementById('viewer').classList.add('active');
+}
+
+function resetToUpload() {
+  document.getElementById('dropZone').style.display = '';
+  document.getElementById('viewer').classList.remove('active');
+  document.getElementById('enhanceBtn').disabled = true;
+  document.getElementById('downloadBtn').disabled = true;
+  document.getElementById('batchSection').style.display = 'none';
+  document.getElementById('statsBar').style.display = 'none';
+  fileInput.value = ''; batchFiles = []; batchResults = []; originalDataURL = null; enhancedDataURL = null;
+}
+
+// Divider
+const compWrap = document.getElementById('compWrap');
+compWrap.addEventListener('mousedown', () => isDragging = true);
+document.addEventListener('mouseup', () => isDragging = false);
+document.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const rect = compWrap.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(100, (e.clientX - rect.left) / rect.width * 100));
+  updateDivider(pct);
+});
+compWrap.addEventListener('touchstart', () => isDragging = true, {passive:true});
+document.addEventListener('touchend', () => isDragging = false);
+document.addEventListener('touchmove', e => {
+  if (!isDragging) return;
+  const rect = compWrap.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(100, (e.touches[0].clientX - rect.left) / rect.width * 100));
+  updateDivider(pct);
+}, {passive:true});
+
+function updateDivider(pct) {
+  dividerPos = pct;
+  document.getElementById('afterLayer').style.clipPath = `inset(0 ${100-pct}% 0 0)`;
+  document.getElementById('divLine').style.left = pct + '%';
+  document.getElementById('divHandle').style.left = pct + '%';
+}
+
+// Presets
+function selectPreset(el, name) {
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  currentPreset = name;
+  const s = PRESET_SLIDERS[name];
+  setSlider('sl-brightness', s.brightness, 'brightVal', 100);
+  setSlider('sl-contrast',   s.contrast,   'contrastVal', 100);
+  setSlider('sl-saturation', s.saturation, 'satVal', 100);
+  setSlider('sl-sharpness',  s.sharpness,  'sharpVal', 100);
+  setSlider('sl-shadow',     s.shadow,     'shadowVal', 100);
+  setSlider('sl-clarity',    s.clarity,    'clarityVal', 100);
+  customSettings = {};
+  document.getElementById('darkChip').classList.toggle('visible', name === 'dark');
+  document.getElementById('labelAfter').textContent = name === 'dark' ? '🌑 Dark' : 'Enhanced';
+}
+
+function setSlider(id, val, labelId, factor) {
+  const el = document.getElementById(id);
+  el.value = Math.round(val * factor);
+  document.getElementById(labelId).textContent = val.toFixed(2);
+}
+
+function syncSlider(el, labelId, factor, key) {
+  const val = (el.value * factor).toFixed(2);
+  document.getElementById(labelId).textContent = val;
+  customSettings[key] = parseFloat(val);
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  currentPreset = null;
+}
+
+function getPayload() {
+  const base = currentPreset ? PRESET_SLIDERS[currentPreset] : PRESET_SLIDERS['natural'];
+  return {
+    image: originalDataURL,
+    preset: currentPreset || 'natural',
+    ...base,
+    ...customSettings,
+    dark: currentPreset === 'dark',
+  };
+}
+
+async function enhanceImage() {
+  if (!originalDataURL) return;
+  const overlay = document.getElementById('processingOverlay');
+  overlay.classList.add('active');
+  document.getElementById('processingText').textContent = 'Processing via Python…';
+
+  try {
+    const res = await fetch('/enhance', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(getPayload()),
+    });
+    if (!res.ok) throw new Error('Server error ' + res.status);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    enhancedDataURL = data.result;
+    document.getElementById('afterImg').src = enhancedDataURL;
+    document.getElementById('downloadBtn').disabled = false;
+    overlay.classList.remove('active');
+    animateDivider();
+    showStats();
+
+    if (batchFiles.length > 1) processBatch();
+  } catch(e) {
+    overlay.classList.remove('active');
+    showError(e.message);
+  }
+}
+
+function animateDivider() {
+  let pos = 50, target = 28;
+  const step = () => { pos -= 1.2; updateDivider(Math.max(pos, target)); if (pos > target) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
+function showStats() {
+  const preset = currentPreset || 'natural';
+  const modeLabels = { natural:'Natural', vivid:'Vivid', film:'Film', crisp:'Crisp', dark:'Dark 🌑' };
+  const s = PRESET_SLIDERS[preset] || PRESET_SLIDERS.natural;
+  document.getElementById('statClarity').textContent = '+' + Math.round(s.clarity * 120) + '%';
+  document.getElementById('statColor').textContent   = (s.saturation >= 1 ? '+' : '') + Math.round((s.saturation - 1) * 100) + '%';
+  document.getElementById('statExposure').textContent = (s.brightness >= 1 ? '+' : '') + Math.round((s.brightness - 1) * 100) + '%';
+  document.getElementById('statMode').textContent    = modeLabels[preset] || 'Custom';
+  document.getElementById('statsBar').style.display  = 'flex';
+}
+
+function downloadImage() {
+  if (!enhancedDataURL) return;
+  const a = document.createElement('a');
+  a.href = enhancedDataURL;
+  a.download = currentFileName.replace(/\.[^.]+$/, '') + '_lumiq_enhanced.jpg';
+  a.click();
+}
+
+// Batch
+function setupBatch() {
+  document.getElementById('batchSection').style.display = 'block';
+  const list = document.getElementById('batchList');
+  list.innerHTML = '';
+  batchFiles.forEach((f, i) => {
+    const url = URL.createObjectURL(f);
+    const item = document.createElement('div');
+    item.className = 'batch-item';
+    item.innerHTML = `
+      <img class="batch-thumb" src="${url}">
+      <div class="batch-info">
+        <div class="batch-name">${f.name}</div>
+        <div class="progress-bar"><div class="progress-fill" id="prog-${i}" style="width:0%"></div></div>
+      </div>
+      <div class="batch-status" id="status-${i}">${i===0?'Active':'Queued'}</div>`;
+    list.appendChild(item);
+  });
+}
+
+async function processBatch() {
+  // mark first as done
+  const p0 = document.getElementById('prog-0'), s0 = document.getElementById('status-0');
+  if (p0) p0.style.width = '100%';
+  if (s0) { s0.textContent = 'Done'; s0.className = 'batch-status done'; }
+
+  for (let i = 1; i < batchFiles.length; i++) {
+    const statusEl = document.getElementById('status-'+i);
+    const progEl   = document.getElementById('prog-'+i);
+    if (statusEl) statusEl.textContent = 'Processing…';
+
+    // Animate progress bar while fetching
+    let p = 0;
+    const tick = setInterval(() => { p = Math.min(p + Math.random()*15, 88); if (progEl) progEl.style.width = p + '%'; }, 150);
+
+    try {
+      const reader = new FileReader();
+      const dataURL = await new Promise(res => { reader.onload = e => res(e.target.result); reader.readAsDataURL(batchFiles[i]); });
+      const payload = { ...getPayload(), image: dataURL };
+      const res = await fetch('/enhance', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      const data = await res.json();
+      batchResults.push({ name: batchFiles[i].name, url: data.result });
+    } catch(e) { /* non-fatal */ }
+
+    clearInterval(tick);
+    if (progEl) progEl.style.width = '100%';
+    if (statusEl) { statusEl.textContent = 'Done'; statusEl.className = 'batch-status done'; }
+  }
+}
+
+function showError(msg) {
+  const t = document.getElementById('errorToast');
+  t.textContent = '⚠ ' + msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 4000);
+}
+</script>
+</body>
+</html>
