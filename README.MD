@@ -46,6 +46,11 @@ Designed preset override system with dynamic slider adjustments
 
 Used NumPy array manipulation for pixel-level image processing
 
+📸 Screenshots
+🖥️ User Interface
+
+🎨 Preset Comparison
+Original	Film Preset	Vivid Preset
 ▶️ Run Locally
 
 Clone the repository
